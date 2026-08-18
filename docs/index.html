@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Streak Chat</title>
+
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;font-family:Arial,sans-serif;background:#0b0c12;color:#eee}
+button,input{font:inherit}
+button{cursor:pointer}
+
+.center{
+ min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px
+}
+.card{width:100%;max-width:390px;text-align:center}
+
+.logo{
+ width:64px;height:64px;margin:0 auto 20px;border-radius:20px;
+ background:linear-gradient(160deg,#ff6b35,#b5502d);
+ display:flex;align-items:center;justify-content:center;font-size:32px;
+}
+
+h1{margin:0 0 8px}
+.description{color:#8a8d9f;font-size:14px;line-height:1.5;margin-bottom:25px}
+
+input{
+ width:100%;padding:14px;margin-bottom:12px;border-radius:12px;
+ border:1px solid #2a2d3a;background:#1e212d;color:white;outline:none
+}
+input:focus{border-color:#ff6b35}
+
+.main-btn{
+ width:100%;padding:14px;border:0;border-radius:12px;
+ background:linear-gradient(135deg,#ff6b35,#b5502d);
+ color:#111;font-weight:bold
+}
+
+.code{
+ display:flex;align-items:center;justify-content:space-between;
+ padding:16px;border-radius:14px;background:#1e212d;
+ border:1px solid #2a2d3a;font-size:19px;font-weight:bold;
+ letter-spacing:2px;margin-bottom:10px
+}
+
+.copy{background:none;border:0;color:white;font-size:20px}
+
+.small{font-size:12px;color:#777b8c;margin-bottom:18px}
+.error{font-size:13px;color:#ff6b9d;margin-bottom:10px}
+
+.app{
+ min-height:100vh;display:flex;flex-direction:column;
+ background:linear-gradient(160deg,#14161f,#1e212d)
+}
+
+.header{
+ display:flex;align-items:center;justify-content:space-between;
+ padding:12px;background:rgba(11,12,18,.85);
+ border-bottom:1px solid rgba(255,255,255,.08);gap:8px
+}
+
+.header-title{font-weight:bold}
+.streak{
+ background:rgba(255,107,53,.12);
+ border:1px solid rgba(255,107,53,.3);
+ border-radius:999px;padding:7px 11px;white-space:nowrap
+}
+
+.icon{
+ width:36px;height:36px;border-radius:10px;
+ border:1px solid rgba(255,255,255,.1);
+ background:rgba(255,255,255,.06);color:white
+}
+
+.messages{
+ flex:1;overflow-y:auto;padding:18px;
+ display:flex;flex-direction:column;gap:10px
+}
+
+.empty{text-align:center;color:#8a8d9f;margin-top:50px;font-size:13px}
+
+.message{
+ max-width:78%;padding:10px 14px;border-radius:16px;
+ line-height:1.4;font-size:14px;word-break:break-word
+}
+
+.mine{
+ align-self:flex-end;background:#ff6b35;color:#180d08;
+ border-bottom-right-radius:4px
+}
+
+.theirs{
+ align-self:flex-start;background:#1e212d;
+ border-bottom-left-radius:4px
+}
+
+.time{font-size:9px;opacity:.5;display:block;margin-top:4px}
+
+.composer{
+ display:flex;gap:8px;padding:12px;
+ background:rgba(11,12,18,.85);
+ border-top:1px solid rgba(255,255,255,.08)
+}
+
+.composer input{margin:0;flex:1}
+
+.send{
+ width:48px;border:0;border-radius:12px;
+ background:#ff6b35;color:#111;font-weight:bold
+}
+
+.drawer{
+ position:fixed;inset:0;background:rgba(0,0,0,.65);
+ display:none;z-index:20
+}
+
+.drawer.show{display:block}
+
+.drawer-box{
+ width:100%;max-width:430px;height:100%;
+ background:#14161f;padding:20px;overflow:auto
+}
+
+.drawer-head{
+ display:flex;justify-content:space-between;align-items:center;
+ margin-bottom:20px
+}
+
+.person{
+ display:flex;align-items:center;justify-content:space-between;
+ padding:14px;margin-bottom:9px;border-radius:13px;
+ background:#1e212d;border:1px solid #2a2d3a
+}
+
+.person-info{min-width:0}
+.person-name{font-weight:bold}
+.person-code{font-size:11px;color:#777b8c;margin-top:4px}
+
+.person-actions{display:flex;gap:5px}
+
+.add{
+ padding:13px;border-radius:12px;background:#ff6b35;
+ color:#111;font-weight:bold;text-align:center;margin-bottom:18px
+}
+
+.delete{
+ background:#49202a;color:#ff8ba9;border:0;
+ border-radius:8px;padding:7px
+}
+
+.status{
+ position:fixed;bottom:75px;left:50%;
+ transform:translateX(-50%);
+ background:#222532;padding:9px 14px;border-radius:10px;
+ display:none;z-index:50;font-size:12px
+}
+.status.show{display:block}
+</style>
+</head>
+
+<body>
+
+<div id="app"></div>
+<div id="status" class="status"></div>
+
+<script type="module">
+
+import {initializeApp}
+from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+
+import {
+ getDatabase,
+ ref,
+ push,
+ set,
+ onValue
+}
+from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
+
+
+/* =========================
+   FIREBASE
+========================= */
+
+const firebaseConfig={
+ apiKey:"AIzaSyCWS78jrQokqa1SiGvBYHSuGjA_eT8zbUk",
+ authDomain:"blind-vibe-549dd.firebaseapp.com",
+ projectId:"blind-vibe-549dd",
+ storageBucket:"blind-vibe-549dd.firebasestorage.app",
+ messagingSenderId:"438662193030",
+ appId:"1:438662193030:web:a5afd81fd84ac53cd25607",
+ databaseURL:"https://blind-vibe-549dd-default-rtdb.firebaseio.com/"
+};
+
+const firebaseApp=initializeApp(firebaseConfig);
+const db=getDatabase(firebaseApp);
+
+
+/* =========================
+   DEĞİŞKENLER
+========================= */
+
+const app=document.getElementById("app");
+
+let profile=JSON.parse(
+ localStorage.getItem("profile")||"null"
+);
+
+let contacts=JSON.parse(
+ localStorage.getItem("contacts")||"[]"
+);
+
+let active=null;
+let unsubscribe=null;
+
+
+/* =========================
+   YARDIMCI
+========================= */
+
+function saveContacts(){
+ localStorage.setItem(
+  "contacts",
+  JSON.stringify(contacts)
+ );
+}
+
+function escapeHtml(text){
+ const d=document.createElement("div");
+ d.textContent=text;
+ return d.innerHTML;
+}
+
+function pairKey(a,b){
+ return [a,b].sort().join("__");
+}
+
+function showStatus(text){
+ const s=document.getElementById("status");
+ s.textContent=text;
+ s.classList.add("show");
+ setTimeout(()=>s.classList.remove("show"),1800);
+}
+
+function randomCode(){
+
+ const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+ function part(){
+  const arr=new Uint32Array(4);
+  crypto.getRandomValues(arr);
+
+  return Array.from(
+   arr,
+   n=>chars[n%chars.length]
+  ).join("");
+ }
+
+ return part()+"-"+part()+"-"+part();
+}
+
+
+/* =========================
+   BAŞLANGIÇ
+========================= */
+
+function setup(){
+
+ app.innerHTML=`
+
+ <div class="center">
+  <div class="card">
+
+   <div class="logo">🔥</div>
+
+   <h1>Streak Chat</h1>
+
+   <div class="description">
+    Kendine bir takma ad seç ve
+    mesajlaşmaya başla.
+   </div>
+
+   <input id="name" maxlength="20"
+    placeholder="Takma adın">
+
+   <button class="main-btn" id="create">
+    Başla
+   </button>
+
+  </div>
+ </div>
+ `;
+
+ document.getElementById("create").onclick=createProfile;
+}
+
+
+function createProfile(){
+
+ const name=
+  document.getElementById("name")
+  .value.trim()||"İsimsiz";
+
+ profile={
+  name:name,
+  code:randomCode()
+ };
+
+ localStorage.setItem(
+  "profile",
+  JSON.stringify(profile)
+ );
+
+ showHome();
+}
+
+
+/* =========================
+   ANA EKRAN
+========================= */
+
+function showHome(){
+
+ app.innerHTML=`
+
+ <div class="app">
+
+  <div class="header">
+
+   <div>
+    <div class="header-title">
+     👤 ${escapeHtml(profile.name)}
+    </div>
+
+    <div style="font-size:10px;color:#777b8c">
+     Kodun: ${profile.code}
+    </div>
+   </div>
+
+   <button class="icon" id="people">
+    👥
+   </button>
+
+  </div>
+
+  <div class="messages">
+
+   <div class="empty">
+
+    👥 Kişi ekleyerek başla.<br><br>
+
+    Arkadaşının kodunu gir ve
+    onunla ayrı bir sohbet oluştur.
+
+   </div>
+
+  </div>
+
+  <div class="composer">
+
+   <button class="main-btn" id="add"
+    style="width:100%">
+    ➕ Kişi Ekle
+   </button>
+
+  </div>
+
+ </div>
+
+ `;
+
+ document.getElementById("people").onclick=openPeople;
+ document.getElementById("add").onclick=openPeople;
+}
+
+
+/* =========================
+   KİŞİLER
+========================= */
+
+function openPeople(){
+
+ app.innerHTML=`
+
+ <div class="drawer show">
+
+  <div class="drawer-box">
+
+   <div class="drawer-head">
+
+    <h2>👥 Kişiler</h2>
+
+    <button class="icon" id="close">
+     ✕
+    </button>
+
+   </div>
+
+   <div class="add" id="addPerson">
+    ➕ Yeni kişi ekle
+   </div>
+
+   <div id="peopleList"></div>
+
+  </div>
+
+ </div>
+
+ `;
+
+ document.getElementById("close").onclick=showHome;
+ document.getElementById("addPerson").onclick=addPersonScreen;
+
+ renderPeople();
+}
+
+
+function renderPeople(){
+
+ const box=
+  document.getElementById("peopleList");
+
+ if(!box)return;
+
+ if(contacts.length===0){
+
+  box.innerHTML=`
+   <div class="empty">
+    Henüz kişi eklemedin.
+   </div>
+  `;
+
+  return;
+ }
+
+ box.innerHTML=contacts.map((person,index)=>`
+
+  <div class="person">
+
+   <div
+    class="person-info"
+    style="cursor:pointer"
+    data-index="${index}"
+   >
+
+    <div class="person-name">
+     👤 ${escapeHtml(person.name)}
+    </div>
+
+    <div class="person-code">
+     ${escapeHtml(person.code)}
+    </div>
+
+   </div>
+
+   <div class="person-actions">
+
+    <button class="delete"
+     data-delete="${index}">
+     🗑
+    </button>
+
+   </div>
+
+  </div>
+
+ `).join("");
+
+ box.querySelectorAll("[data-index]")
+  .forEach(el=>{
+   el.onclick=()=>{
+    openChat(
+     contacts[
+      Number(el.dataset.index)
+     ]
+    );
+   };
+  });
+
+ box.querySelectorAll("[data-delete]")
+  .forEach(el=>{
+   el.onclick=()=>{
+    deleteContact(
+     Number(el.dataset.delete)
+    );
+   };
+  });
+}
+
+
+function deleteContact(index){
+
+ if(!confirm(
+  "Bu kişiyi listeden kaldırmak istiyor musun?"
+ ))return;
+
+ contacts.splice(index,1);
+ saveContacts();
+ renderPeople();
+}
+
+
+/* =========================
+   KİŞİ EKLE
+========================= */
+
+function addPersonScreen(){
+
+ app.innerHTML=`
+
+ <div class="center">
+
+  <div class="card">
+
+   <div class="logo">➕</div>
+
+   <h1>Kişi Ekle</h1>
+
+   <div class="description">
+    Karşı tarafın Streak Chat kodunu gir.
+   </div>
+
+   <input
+    id="personName"
+    maxlength="20"
+    placeholder="Kişinin adı"
+   >
+
+   <input
+    id="personCode"
+    maxlength="14"
+    placeholder="ABCD-EFGH-JKLM"
+   >
+
+   <div id="addError" class="error"></div>
+
+   <button
+    class="main-btn"
+    id="savePerson"
+   >
+    Kişiyi Ekle
+   </button>
+
+   <br><br>
+
+   <button
+    class="icon"
+    id="back"
+    style="width:100%"
+   >
+    Geri
+   </button>
+
+  </div>
+
+ </div>
+
+ `;
+
+ document.getElementById("savePerson")
+  .onclick=savePerson;
+
+ document.getElementById("back")
+  .onclick=openPeople;
+}
+
+
+function savePerson(){
+
+ const name=
+  document.getElementById("personName")
+  .value.trim()||"İsimsiz";
+
+ const code=
+  document.getElementById("personCode")
+  .value.trim().toUpperCase();
+
+ const error=
+  document.getElementById("addError");
+
+ if(!code){
+
+  error.textContent=
+   "Kod girmen gerekiyor.";
+
+  return;
+ }
+
+ if(code===profile.code){
+
+  error.textContent=
+   "Kendi kodunu ekleyemezsin.";
+
+  return;
+ }
+
+ if(
+  contacts.some(
+   p=>p.code===code
+  )
+ ){
+
+  error.textContent=
+   "Bu kişi zaten listende.";
+
+  return;
+ }
+
+ contacts.push({
+  name:name,
+  code:code
+ });
+
+ saveContacts();
+
+ openPeople();
+
+ showStatus("Kişi eklendi!");
+}
+
+
+/* =========================
+   SOHBET
+========================= */
+
+function openChat(person){
+
+ active=person;
+
+ if(unsubscribe){
+  unsubscribe();
+  unsubscribe=null;
+ }
+
+ app.innerHTML=`
+
+ <div class="app">
+
+  <div class="header">
+
+   <button class="icon" id="back">
+    ←
+   </button>
+
+   <div style="flex:1">
+    <div class="header-title">
+     👤 ${escapeHtml(person.name)}
+    </div>
+
+    <div style="font-size:10px;color:#777b8c">
+     ${escapeHtml(person.code)}
+    </div>
+   </div>
+
+   <div class="streak">
+    🔥 <span id="streak">0</span>
+   </div>
+
+  </div>
+
+  <div class="messages" id="messages">
+   <div class="empty">
+    Mesajlar yükleniyor...
+   </div>
+  </div>
+
+  <div class="composer">
+
+   <input
+    id="message"
+    placeholder="Mesaj yaz..."
+    autocomplete="off"
+   >
+
+   <button class="send" id="send">
+    ➤
+   </button>
+
+  </div>
+
+ </div>
+
+ `;
+
+ document.getElementById("back")
+  .onclick=openPeople;
+
+ document.getElementById("send")
+  .onclick=sendMessage;
+
+ document.getElementById("message")
+  .addEventListener(
+   "keydown",
+   e=>{
+    if(e.key==="Enter"){
+     e.preventDefault();
+     sendMessage();
+    }
+   }
+  );
+
+ listenMessages();
+}
+
+
+/* =========================
+   MESAJLARI DİNLE
+========================= */
+
+function listenMessages(){
+
+ const key=
+  pairKey(
+   profile.code,
+   active.code
+  );
+
+ const messagesRef=
+  ref(
+   db,
+   "chats/"+key+"/messages"
+  );
+
+ unsubscribe=
+  onValue(
+   messagesRef,
+   snapshot=>{
+
+    const data=snapshot.val();
+
+    const list=data
+     ? Object.values(data)
+     : [];
+
+    list.sort(
+     (a,b)=>
+      (a.time||0)-
+      (b.time||0)
+    );
+
+    renderMessages(list);
+   },
+   error=>{
+
+    console.error(error);
+
+    document.getElementById("messages")
+     .innerHTML=`
+
+      <div class="empty">
+
+       ❌ Mesajlar alınamadı.<br><br>
+       Firebase Database Rules
+       izin vermiyor olabilir.
+
+      </div>
+
+     `;
+   }
+  );
+}
+
+
+/* =========================
+   MESAJ ÇİZ
+========================= */
+
+function renderMessages(list){
+
+ const box=
+  document.getElementById("messages");
+
+ if(!box)return;
+
+ if(list.length===0){
+
+  box.innerHTML=`
+   <div class="empty">
+    Henüz mesaj yok.<br><br>
+    İlk mesajı gönder 🔥
+   </div>
+  `;
+
+  return;
+ }
+
+ box.innerHTML=list.map(m=>{
+
+  const mine=
+   m.sender===profile.code;
+
+  const time=m.time
+   ? new Date(m.time)
+    .toLocaleTimeString(
+     "tr-TR",
+     {
+      hour:"2-digit",
+      minute:"2-digit"
+     }
+    )
+   :"";
+
+  return`
+
+   <div class="message ${
+    mine?"mine":"theirs"
+   }">
+
+    ${escapeHtml(m.text||"")}
+
+    <span class="time">
+     ${time}
+    </span>
+
+   </div>
+
+  `;
+
+ }).join("");
+
+ box.scrollTop=box.scrollHeight;
+}
+
+
+/* =========================
+   MESAJ GÖNDER
+========================= */
+
+async function sendMessage(){
+
+ const input=
+  document.getElementById("message");
+
+ const text=input.value.trim();
+
+ if(!text)return;
+
+ const key=
+  pairKey(
+   profile.code,
+   active.code
+  );
+
+ const messagesRef=
+  ref(
+   db,
+   "chats/"+key+"/messages"
+  );
+
+ try{
+
+  const newMessage=
+   push(messagesRef);
+
+  await set(
+   newMessage,
+   {
+    sender:profile.code,
+    senderName:profile.name,
+    text:text,
+    time:Date.now()
+   }
+  );
+
+  input.value="";
+  input.focus();
+
+ }catch(error){
+
+  console.error(error);
+
+  alert(
+   "Mesaj gönderilemedi:\n"+
+   error.message
+  );
+ }
+}
+
+
+/* =========================
+   BAŞLAT
+========================= */
+
+if(profile){
+
+ showHome();
+
+}else{
+
+ setup();
+
+}
+
+</script>
+
+</body>
+</html>
